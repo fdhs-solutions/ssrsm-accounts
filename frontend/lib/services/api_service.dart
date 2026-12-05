@@ -1,12 +1,36 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 
 class ApiService {
   static String get _base => ApiConfig.baseUrl;
+  static const String _tokenKey = 'auth_token';
 
   static String? _authToken;
   static List<Map<String, dynamic>> _cachedProducts = [];
+  static VoidCallback? onUnauthorized;
+
+  static Future<bool> restoreSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_tokenKey);
+    if (saved != null && saved.isNotEmpty) {
+      _authToken = saved;
+      return true;
+    }
+    _authToken = null;
+    return false;
+  }
+
+  static void _handleAuthError(int statusCode) {
+    if (statusCode == 401) {
+      _authToken = null;
+      _cachedProducts = [];
+      SharedPreferences.getInstance().then((prefs) => prefs.remove(_tokenKey));
+      onUnauthorized?.call();
+    }
+  }
 
   static Map<String, String> get _authHeaders => {
         'Content-Type': 'application/json',
@@ -21,6 +45,7 @@ class ApiService {
       final res = await http
           .get(uri, headers: _authHeaders)
           .timeout(const Duration(seconds: 10));
+      _handleAuthError(res.statusCode);
       final body = json.decode(res.body);
       if (body['success'] == true) {
         _cachedProducts = List<Map<String, dynamic>>.from(body['data'] ?? []);
@@ -54,6 +79,10 @@ class ApiService {
       if (body['success'] == true) {
         _authToken = body['data']?['token']?.toString();
         _cachedProducts = [];
+        if (_authToken != null && _authToken!.isNotEmpty) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_tokenKey, _authToken!);
+        }
         return true;
       }
       return false;
@@ -69,6 +98,8 @@ class ApiService {
     } catch (_) {}
     _authToken = null;
     _cachedProducts = [];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
   }
 
   static Future<String?> getResetTargetEmail() async {
@@ -168,6 +199,7 @@ class ApiService {
     final res = await http
         .get(uri, headers: _authHeaders)
         .timeout(const Duration(seconds: 15));
+    _handleAuthError(res.statusCode);
     return json.decode(res.body);
   }
 
@@ -281,6 +313,7 @@ class ApiService {
       final res = await http
           .get(uri, headers: _authHeaders)
           .timeout(const Duration(seconds: 10));
+      _handleAuthError(res.statusCode);
       final body = json.decode(res.body);
       if (body['success'] == true) {
         return {
