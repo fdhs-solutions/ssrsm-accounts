@@ -7,6 +7,7 @@ import 'screens/home_screen.dart';
 import 'screens/stock_entry_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/salesmen_screen.dart';
+import 'services/api_service.dart';
 import 'utils/constants.dart';
 
 void main() {
@@ -52,6 +53,7 @@ class _RootNavigatorState extends State<RootNavigator> {
   @override
   void initState() {
     super.initState();
+    ApiService.onUnauthorized = _handleLogout;
     _checkPersistedLogin();
   }
 
@@ -59,9 +61,10 @@ class _RootNavigatorState extends State<RootNavigator> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final loggedIn = prefs.getBool('isLoggedIn') ?? false;
+      final hasToken = await ApiService.restoreSession();
       if (mounted) {
         setState(() {
-          _isLoggedIn = loggedIn;
+          _isLoggedIn = loggedIn && hasToken;
           _isCheckingAuth = false;
         });
       }
